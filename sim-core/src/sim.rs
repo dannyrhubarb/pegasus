@@ -1958,6 +1958,125 @@ mod tests {
     }
 
     #[test]
+    fn crossroads_geometry_keeps_the_tunnel_both_shafts_and_pads_open() {
+        // Geometry lint for the level traced from a pencil drawing: the
+        // tunnel, both shafts, the routes round every boulder and every
+        // deck must be open space; the five boulders must be solid.
+        let level = Level::parse(include_str!("../../levels/crossroads.level"));
+        let t = level.terrain.as_ref().expect("crossroads must be a terrain level");
+        assert_eq!(level.scoring, crate::world::Level::parse("scoring = time").scoring);
+        assert_eq!(t.pads.len(), 4, "The Crossroads ships with four pads");
+        let sp = t.start.expect("The Crossroads spawns on a start platform");
+        assert_eq!(sp.x, 0.0, "the start platform is the origin");
+        let open = [
+            (0.0, 5.0, "start"),
+            (30.0, 19.5, "over boulder 1"),
+            (30.0, 2.2, "under boulder 1"),
+            (42.0, 6.0, "above the red-mark pad"),
+            (60.0, 10.0, "tunnel west of the crossing"),
+            (81.0, 10.0, "crossing, west of the bean"),
+            (95.5, 10.0, "crossing, east of the bean"),
+            (84.5, 26.0, "upper shaft mouth"),
+            (78.0, 41.0, "upper shaft, west of its boulder"),
+            (91.0, 41.0, "upper shaft, east of its boulder"),
+            (84.5, 56.0, "upper shaft top"),
+            (88.0, -8.0, "lower shaft mouth"),
+            (81.0, -25.0, "lower shaft, west of its boulder"),
+            (95.0, -25.0, "lower shaft, east of its boulder"),
+            (88.0, -45.0, "lower shaft bottom"),
+            (127.0, 16.0, "over boulder 3"),
+            (127.0, -1.0, "under boulder 3"),
+            (160.0, 3.0, "east tunnel"),
+            (173.0, 0.0, "above the east pad"),
+        ];
+        for (x, y, what) in open {
+            assert!(!t.point_in_rock(glam::vec2(x, y)), "{what} at ({x},{y}) is inside rock");
+        }
+        let solid = [
+            (30.0, 14.0, "boulder 1"),
+            (90.0, 10.0, "the bean"),
+            (127.0, 10.4, "boulder 3"),
+            (84.5, 47.4, "the upper shaft's boulder"),
+            (88.0, -25.0, "the lower shaft's boulder"),
+            (88.0, 70.0, "the upper shaft's cap"),
+            (-20.0, 5.0, "the west end wall"),
+            (185.0, 0.0, "the east end wall"),
+        ];
+        for (x, y, what) in solid {
+            assert!(t.point_in_rock(glam::vec2(x, y)), "{what} at ({x},{y}) is not rock");
+        }
+        for p in t.pads.iter().chain(std::iter::once(&sp)) {
+            for dx in [-PAD_HALF_W, 0.0, PAD_HALF_W] {
+                assert!(!t.point_in_rock(glam::vec2(p.x + dx, p.y + 0.2)),
+                    "deck at ({},{}) is buried in rock", p.x, p.y);
+                // …and it must rest on rock, not hang in the air.
+                assert!(t.point_in_rock(glam::vec2(p.x + dx, p.y - 1.2)),
+                    "deck at ({},{}) has no ground under it", p.x, p.y);
+            }
+            for h in [3.0f32, 6.0] {
+                assert!(!t.point_in_rock(glam::vec2(p.x, p.y + h)),
+                    "deck at ({},{}) has no braking room {h} m up", p.x, p.y);
+            }
+        }
+        assert!(!t.point_in_rock(glam::vec2(0.0, level.stand_y(0.0))));
+    }
+
+    #[test]
+    fn every_crossroads_pad_is_landable_and_the_last_one_completes() {
+        let level = Level::parse(include_str!("../../levels/crossroads.level"));
+        let pads = level.terrain.as_ref().unwrap().pads.clone();
+        let all = (1u64 << pads.len()) - 1;
+        for (i, pad) in pads.iter().enumerate() {
+            let mut sim = Sim::new(level.clone());
+            let mut kf = spawn_keyframe(&level, 0.0);
+            kf.x = pad.x;
+            kf.y = pad.y + 0.78;
+            kf.visited = all & !(1 << i);
+            sim.restore(&kf);
+            let mut completed = false;
+            for _ in 0..(3.0 / PHYSICS_DT) as u32 {
+                if sim.tick(InputState::default()).completed {
+                    completed = true;
+                    break;
+                }
+            }
+            assert!(completed, "pad {i} at ({},{}) never registered a landing", pad.x, pad.y);
+            assert!(!sim.crashed, "pad {i} landing destroyed the ship");
+        }
+        // The start platform is neutral: idling on it visits nothing.
+        let mut sim = Sim::new(level.clone());
+        for _ in 0..(2.0 / PHYSICS_DT) as u32 {
+            assert!(!sim.tick(InputState::default()).completed);
+        }
+        assert!(!sim.crashed, "the spawn destroyed the ship");
+        let (x, y, _) = sim.ship_pose();
+        assert!(x.abs() < 0.2 && (y - level.stand_y(0.0)).abs() < 0.3, "ship moved off the start: ({x},{y})");
+    }
+
+    #[test]
+    fn the_crossroads_shaft_climb_fits_the_stock_tank() {
+        // The lower shaft is 52 m deep and the level flies on the stock
+        // tank: a full-throttle climb from its pad back to the tunnel floor
+        // must leave most of a (refilled) tank for the rest of the route.
+        let level = Level::parse(include_str!("../../levels/crossroads.level"));
+        let pad = level.terrain.as_ref().unwrap().pads[3];
+        let mut sim = Sim::new(level.clone());
+        let mut kf = spawn_keyframe(&level, 0.0);
+        kf.x = 81.5; // clear of the shaft's boulder
+        kf.y = pad.y + 0.78;
+        sim.restore(&kf);
+        let burn = InputState::from_controls(1.0, 0, 0.0, 0.0, false);
+        let mut ticks = 0;
+        while sim.ship_pose().1 < 0.0 {
+            sim.tick(burn);
+            ticks += 1;
+            assert!(ticks < 20 * 120 && !sim.crashed, "the climb never reached the tunnel");
+        }
+        eprintln!("climb: {} s, fuel left {}", ticks as f32 * PHYSICS_DT, sim.fuel);
+        assert!(sim.fuel > 0.6 * sim.fuel_cap(), "climb burned too much: {} left", sim.fuel);
+    }
+
+    #[test]
     fn spawn_has_ground_under_the_ship() {
         // The window syncs inside restore/tick, so even tick 0 collides:
         // an idle ship must still be standing (not fallen through) after 2 s.

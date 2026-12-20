@@ -1563,6 +1563,24 @@ port `hash_u32` for the exact vertices) and proven headless: the wells
 level shifted so a `start` platform spawns the ship at the lip, the
 before/after wasm screenshotted through the `?custom=1` hook, and a
 pixel diff confined to the curtain).
+**The Crossroads** (`crossroads.level`, 2026-12 — **UNLISTED**: step 1 of
+the two-step rollout below, no manifest row and no `Whats-new:` until the
+backend repin pinning it is promoted; the name is a WORKING name) is the
+third hand-drawn level, traced from a pencil drawing by the owner's son:
+one ~23 m tall tunnel (x −14..180, floor sloping 7 m down to the east
+end) crossed by a dead-end shaft going UP (x 75..94, to y 60) and a shaft
+going DOWN (x 78..98, to y −52), five boulders as drawn (three S shapes —
+each built from two fat arc polygons, a plain offset of an S centre line
+self-intersects — a bean hanging in the crossing and a peanut in the
+lower shaft), a neutral `start` platform at the west end and four pads
+(the drawing's red mark, the lower shaft's lip, the east end, the lower
+shaft's floor). **Time-scored**, stock tank: a full-throttle climb out of
+the 52 m shaft burns ~12 fuel (unit-tested, so no `fuel` tunable). Rock
+extends ≥ 45 m past anything reachable (the Wells rule). Lint tests pin
+the open routes round every boulder, the boulders themselves, every
+deck's ground + headroom, and land the ship on all four pads; the
+scratch generator additionally flood-filled a 2 m- and a 3 m-radius disc
+from the start to every pad.
 **The Caves** (the original shafted world) was retired 2026-07 with The
 Rift — its world survives as the compiled-in `Level::demo()` (`pads`
 scoring), which remains the no-manifest fallback and the fixture for the
