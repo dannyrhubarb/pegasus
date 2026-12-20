@@ -536,6 +536,7 @@ pub fn shipped_levels() -> Vec<(&'static str, Level)> {
         ("flux-dash", Level::parse(include_str!("../../levels/flux-dash.level"))),
         ("hollows", Level::parse(include_str!("../../levels/hollows.level"))),
         ("wells", Level::parse(include_str!("../../levels/wells.level"))),
+        ("crossroads", Level::parse(include_str!("../../levels/crossroads.level"))),
     ]
 }
 
